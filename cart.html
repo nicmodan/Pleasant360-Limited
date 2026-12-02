@@ -1,0 +1,20 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Cart | Pleasant 360 Limited</title><link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:wght@400;500;700;800&display=swap" rel=stylesheet><link rel=stylesheet href=style.css></head><body>
+<div class=phead><h1>Your cart</h1><p>Review your order and pay securely with Paystack.</p></div><section><div class=two><div><div id=items></div><h3 id=tot style="margin-top:16px"></h3></div>
+<form id=f onsubmit="pay(event)"><h3>Order details</h3><input name=name placeholder="Full name" required><input name=email type=email placeholder=Email required><input name=phone placeholder="Phone number" required>
+<label><b>How would you like to receive your order?</b></label>
+<div style="display:flex;gap:18px;margin:8px 0 12px"><label><input type=radio name=fulfillment value=delivery checked onchange="toggleAddress()"> Delivery</label><label><input type=radio name=fulfillment value=pickup onchange="toggleAddress()"> Pickup</label></div>
+<input id=address name=address placeholder="Delivery address" required>
+<p id=pickupNote hidden>We will confirm when your order is ready for pickup.</p>
+<button class=btn style="margin-top:10px;width:100%">Pay with Paystack</button></form></div></section>
+<script src=https://js.paystack.co/v1/inline.js></script><script src=app.js></script><script>
+let PR=[];
+function toggleAddress(){const pickup=$('#f').fulfillment.value==='pickup',$address=$('#address'),note=$('#pickupNote');$address.hidden=pickup;$address.required=!pickup;if(pickup)$address.value='';if(note)note.hidden=!pickup}
+function items(){const c=L('p360_cart',{});return Object.entries(c).map(([id,q])=>({p:PR.find(x=>x._id==id),q})).filter(x=>x.p)}
+const total=()=>items().reduce((a,x)=>a+x.p.price*x.q,0);
+function draw(){const it=items();$('#items').innerHTML=it.length?it.map(x=>`<div class=ci><span>${x.p.emoji||''} ${x.p.name}<br><small>${naira(x.p.price)}</small></span><span><button class="btn sm k" onclick="chg('${x.p._id}',-1)">-</button> ${x.q} <button class="btn sm k" onclick="chg('${x.p._id}',1)">+</button></span></div>`).join(''):'<p>Your cart is empty. <a href=african.html>Browse the menu</a>.</p>';$('#tot').textContent=it.length?'Total: '+naira(total()):'';badge()}
+function chg(id,d){const c=L('p360_cart',{});c[id]=(c[id]||0)+d;if(c[id]<1)delete c[id];S('p360_cart',c);draw()}
+function pay(e){e.preventDefault();const f=e.target,it=items();if(!it.length)return toast('Your cart is empty');
+const cu={name:f.name.value,email:f.email.value,phone:f.phone.value,fulfillment:f.fulfillment.value,address:f.fulfillment.value==='delivery'?f.address.value:''},ref='P360-'+Date.now();
+PaystackPop.setup({key:CFG.paystackKey,email:cu.email,amount:total()*100,currency:'NGN',ref,metadata:{name:cu.name,phone:cu.phone},
+callback:function(r){api('/orders',{method:'POST',body:{reference:r.reference,customer:cu,items:it.map(x=>({id:x.p._id,qty:x.q}))}}).then(d=>{S('p360_cart',{});const next=cu.fulfillment==='pickup'?'Your pickup order is paid. We will confirm when it is ready.':'Your delivery order is paid. We are preparing it now.',emailNote=d.notificationsSent?'A confirmation email was sent.':'We could not send a confirmation email; please contact us with your order reference.';document.querySelector('section').innerHTML='<h2 class=t>Thank you, '+cu.name+'!</h2><p>Order '+ref+' is paid. '+next+' '+emailNote+'</p><br><a class=btn href=index.html>Back home</a>';badge()}).catch(er=>alert('Payment received (ref '+ref+') but the order could not be saved: '+er.message+'. Please contact us with this reference.'))},onClose(){}}).openIframe()}
+api('/products').then(p=>{PR=p;draw()}).catch(()=>draw())</script></body></html>

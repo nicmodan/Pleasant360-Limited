@@ -1,0 +1,17 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Book an Appointment | Pleasant 360 Foods &amp; Bakery</title><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel=stylesheet><link rel=stylesheet href=style.css></head><body>
+<div class=phead><h1>Book an appointment</h1><p>Planning catering for your workplace or special celebration? Choose a date and time and tell us how we can help.</p></div>
+<section class=appointment-section><div class=appointment-intro><span class=eyebrow>Let's plan something delicious</span><h2 class=t>Tell us what you have in mind</h2><p>Send us your preferred appointment time. We will email you a booking confirmation and follow up about your plans.</p></div>
+<form id=appointment-form class=appointment-form onsubmit="bookAppointment(event)">
+<div class=form-grid><label>Full name<input name=name autocomplete=name required maxlength=120></label><label>Email address<input name=email type=email autocomplete=email required maxlength=254></label><label>Phone number<input name=phone type=tel autocomplete=tel required maxlength=40></label><label>Appointment type<select name=purpose required><option value="">Choose one</option><option value="Catering consultation">Catering consultation</option><option value="Corporate catering">Corporate catering</option><option value="Event catering">Event catering</option><option value="Other">Other</option></select></label><label>Preferred date<input name=date type=date id=appointment-date required></label><label>Preferred time<input name=time type=time required></label></div>
+<label class=message-label>What would you like to discuss?<textarea name=message rows=4 maxlength=2000 placeholder="Share any helpful details about your event or catering needs."></textarea></label>
+<p id=appointment-result class=appointment-result role=status aria-live=polite></p><button class=btn type=submit>Request appointment</button>
+</form></section>
+<script src=app.js></script><script>
+const dateInput=$('#appointment-date');
+const today=new Date(),todayLocal=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+dateInput.min=todayLocal;
+async function bookAppointment(event){event.preventDefault();const form=event.target,result=$('#appointment-result'),button=form.querySelector('button[type=submit]'),value=name=>form.elements.namedItem(name).value;result.textContent='';button.disabled=true;button.textContent='Sending request...';
+try{const appointmentAt=new Date(`${value('date')}T${value('time')}`).toISOString(),timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;const appointment=await api('/appointments',{method:'POST',body:{name:value('name'),email:value('email'),phone:value('phone'),purpose:value('purpose'),appointmentAt,timeZone,message:value('message')}});form.reset();result.textContent=appointment.notificationsSent?'Your appointment is booked. Confirmation emails have been sent to you and our team.':'Your appointment has been saved, but an email could not be sent. Please contact us to confirm.';result.classList.toggle('error',!appointment.notificationsSent)}
+catch(error){result.textContent=error.message;result.classList.add('error')}
+finally{button.disabled=false;button.textContent='Request appointment'}}
+</script></body></html>
