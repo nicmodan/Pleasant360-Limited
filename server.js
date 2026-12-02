@@ -1,6 +1,8 @@
 // Run: npm i && npm start   (Node 20.6+, MongoDB running or an Atlas URI in .env)
+require('dotenv').config();
+const cors = require('cors');
 const express=require('express'),mongoose=require('mongoose'),jwt=require('jsonwebtoken'),cloudinary=require('cloudinary').v2;
-const E=process.env,app=express();app.use(express.json({limit:'8mb'}));app.use(express.static(__dirname));
+const E=process.env,app=express();app.use(cors());app.use(express.json({limit:'8mb'}));app.use(express.static(__dirname));
 cloudinary.config({cloud_name:E.CLOUDINARY_CLOUD_NAME,api_key:E.CLOUDINARY_API_KEY,api_secret:E.CLOUDINARY_API_SECRET});
 const{Schema}=mongoose,T={timestamps:true};
 const Product=mongoose.model('Product',new Schema({name:String,cat:{type:String,enum:['bakery','african','eatery']},price:Number,emoji:String,image:String,desc:String,status:{type:String,enum:['ready','instock','out'],default:'instock'}},T));
@@ -80,4 +82,4 @@ app.post('/api/admin/withdraw',w(async(q,s)=>{const{amount,bank_code,account_num
  await wd.save();wd.status==='Failed'?s.status(400).json({error:'Transfer failed'}):s.json(wd)}));
 
 const seed=[['Butter Bread','bakery',1500,'🍞','Soft, golden loaf baked fresh every morning.','ready'],['Sweet Milk Bread','bakery',1200,'🥖','Lightly sweet and perfect with tea.','ready'],['Chocolate Cake','bakery',8000,'🎂','Rich layered cake for birthdays and treats.','instock'],['Meat Pie','bakery',800,'🥧','Flaky pastry packed with spiced beef.','ready'],['Doughnuts (6)','bakery',1800,'🍩','Fluffy rings with sugar glaze.','instock'],['Chin Chin','bakery',1500,'🍪','Crunchy fried dough bites, bagged.','instock'],['Jollof Rice','african',2500,'🍛','Smoky party jollof with fried plantain.','ready'],['Egusi and Pounded Yam','african',3500,'🍲','Melon-seed soup with assorted meat.','instock'],['Suya','african',2000,'🍢','Peppery grilled beef skewers with onions.','ready'],['Pepper Soup','african',3000,'🥘','Hot goat meat broth with local spices.','instock'],['Amala and Ewedu','african',3000,'🥣','Yam-flour swallow, ewedu and gbegiri.','instock'],['Puff Puff (10)','african',1000,'🧆','Pillowy deep-fried dough balls.','ready'],['Chicken Shawarma','eatery',2500,'🌯','Grilled chicken, slaw and garlic sauce.','ready'],['Beef Burger','eatery',3000,'🍔','Double patty, cheese, house sauce.','instock'],['Grilled Fish','eatery',4500,'🐟','Whole tilapia with pepper sauce.','instock'],['Smoothie','eatery',1500,'🥤','Pineapple, banana or watermelon.','ready']].map(a=>({name:a[0],cat:a[1],price:a[2],emoji:a[3],desc:a[4],status:a[5]}));
-mongoose.connect(E.MONGODB_URI).then(async()=>{if(!await Product.estimatedDocumentCount())await Product.insertMany(seed);app.listen(3000,()=>console.log('http://localhost:3000'))}).catch(e=>{console.error('MongoDB connection failed:',e.message);process.exit(1)});
+mongoose.connect(E.MONGODB_URI).then(async()=>{if(!await Product.estimatedDocumentCount())await Product.insertMany(seed);const port=Number(E.PORT)||3000;app.listen(port,()=>console.log('Pleasant 360 listening on port '+port))}).catch(e=>{console.error('MongoDB connection failed:',e.message);process.exit(1)});

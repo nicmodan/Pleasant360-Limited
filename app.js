@@ -1,9 +1,13 @@
 const CFG={paystackKey:'pk_test_03c277c8eae6a4b35649aef3d055ddcde9ba7a8d',phone:'+234 812 025 4775',whatsapp:'https://wa.me/2348120254775',email:'lauobeh@gmail.com',location:'Suite D, Agbara Estate Shopping Mall, Agbara, Ogun State',expansion:'Expanding soon to Alakija, Lagos',hours:'Monday–Saturday · 8:30 AM–8:00 PM'};
+const SITE_ORIGIN='https://pleasant360-limited.onrender.com';
+const openedFromFile=location.protocol==='file:';
+if(openedFromFile){const page=location.pathname.split(/[\\/]/).pop(),file=/^(index|bakery|african|eatery|cart|admin|appointment)\.html$/.test(page)?page:'index.html';location.replace(SITE_ORIGIN+'/'+file+location.search+location.hash)}
 const $=s=>document.querySelector(s);
 const L=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const naira=n=>'₦'+Number(n).toLocaleString();
-const api=(p,o={})=>fetch('/api'+p,{...o,headers:{'Content-Type':'application/json',...(sessionStorage.t?{Authorization:'Bearer '+sessionStorage.t}:{})},body:o.body&&JSON.stringify(o.body)}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed');return d});
+const API_BASE=location.origin===SITE_ORIGIN?SITE_ORIGIN+'/api':'/api';
+const api=(p,o={})=>{if(openedFromFile)return Promise.reject(new Error('Opening the hosted Pleasant 360 website...'));return fetch(API_BASE+p,{...o,headers:{'Content-Type':'application/json',...(sessionStorage.t?{Authorization:'Bearer '+sessionStorage.t}:{})},body:o.body&&JSON.stringify(o.body)}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed');return d})};
 const pic=p=>(p.image?`<img src="${p.image}" alt="${p.name}" loading=lazy>`:'')+(p.image?'':(p.emoji||'🍽️'));
 const cartN=()=>Object.values(L('p360_cart',{})).reduce((a,b)=>a+b,0);
 function badge(){const e=$('#cn');if(e)e.textContent=cartN()}
