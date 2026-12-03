@@ -13,6 +13,7 @@ const Subscriber=mongoose.model('Subscriber',new Schema({email:{type:String,uniq
 const w=f=>(q,s)=>f(q,s).catch(e=>s.status(500).json({error:e.message}));
 const auth=(q,s,n)=>{try{jwt.verify((q.headers.authorization||'').slice(7),E.JWT_SECRET);n()}catch{s.status(401).json({error:'Unauthorized'})}};
 const paystack=(p,o={})=>fetch('https://api.paystack.co'+p,{...o,headers:{Authorization:'Bearer '+E.PAYSTACK_SECRET,'Content-Type':'application/json'}}).then(r=>r.json());
+const resolveBankAccount=(accountNumber,bankCode)=>paystack('/bank/resolve?account_number='+encodeURIComponent(accountNumber)+'&bank_code='+encodeURIComponent(bankCode));
 const mail=async(to,subject,html)=>{if(!E.RESEND_API_KEY||!E.MAIL_FROM||!to){console.error('Email delivery skipped: RESEND_API_KEY, MAIL_FROM, and recipient are required');return false}try{const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+E.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:E.MAIL_FROM,to,subject,html})}),d=await r.json().catch(()=>({}));if(!r.ok||!d.id){console.error('Email delivery failed:',r.status,d.message||'Resend returned no email ID');return false}return true}catch(e){console.error('Email delivery failed:',e.message);return false}};
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum=async(M,m)=>((await M.aggregate([{$match:m},{$group:{_id:0,t:{$sum:m.paid?'$total':'$amount'}}}]))[0]||{}).t||0;
@@ -73,10 +74,25 @@ app.patch('/api/admin/orders/:id',w(async(q,s)=>s.json(await Order.findByIdAndUp
 app.get('/api/admin/appointments',w(async(q,s)=>s.json(await Appointment.find().sort('-appointmentAt'))));
 app.patch('/api/admin/appointments/:id',w(async(q,s)=>s.json(await Appointment.findByIdAndUpdate(q.params.id,{status:q.body.status},{new:true,runValidators:true}))));
 app.get('/api/admin/wallet',w(async(q,s)=>s.json({balance:await balance(),withdrawals:await Withdrawal.find().sort('-createdAt')})));
+app.post('/api/admin/resolve-account',w(async(q,s)=>{const account_number=String(q.body.account_number||'').trim(),bank_code=String(q.body.bank_code||'').trim();
+ if(!/^\d{10}$/.test(account_number)||!/^[a-zA-Z0-9-]{1,20}$/.test(bank_code))return s.status(400).json({error:'Enter a valid 10-digit account number and bank.'});
+ if(!E.PAYSTACK_SECRET)return s.status(503).json({error:'Paystack is not configured.'});
+ const resolved=await resolveBankAccount(account_number,bank_code);
+ if(resolved.status!==true||!resolved.data?.account_name)return s.status(400).json({error:resolved.message||'Paystack could not verify this bank account.'});
+ s.json({status:true,account:{account_number:String(resolved.data.account_number||account_number),account_name:String(resolved.data.account_name).trim()}});
+}));
 app.post('/api/admin/withdraw',w(async(q,s)=>{const{amount,bank_code,account_number,account_name}=q.body;
- if(!(amount>0)||amount>await balance())return s.status(400).json({error:'Amount exceeds balance'});
- const wd=await Withdrawal.create({amount,bank_code,account_number,account_name});
- try{const r=await paystack('/transferrecipient',{method:'POST',body:JSON.stringify({type:'nuban',name:account_name,account_number,bank_code,currency:'NGN'})});
+ const accountNumber=String(account_number||'').trim(),bankCode=String(bank_code||'').trim();
+ if(!(amount>0))return s.status(400).json({error:'Enter a valid withdrawal amount greater than zero.'});
+ if(!/^\d{10}$/.test(accountNumber)||!/^[a-zA-Z0-9-]{1,20}$/.test(bankCode))return s.status(400).json({error:'Enter a valid 10-digit account number and bank.'});
+ if(!E.PAYSTACK_SECRET)return s.status(503).json({error:'Paystack is not configured.'});
+ const resolved=await resolveBankAccount(accountNumber,bankCode);
+ if(resolved.status!==true||!resolved.data?.account_name)return s.status(400).json({error:resolved.message||'Paystack could not verify this bank account.'});
+ const verifiedName=String(resolved.data.account_name).trim();
+ if(String(account_name||'').trim().toLowerCase()!==verifiedName.toLowerCase())return s.status(409).json({error:'Account details changed. Verify the account again before withdrawing.'});
+ if(amount>await balance())return s.status(400).json({error:'Amount exceeds balance'});
+ const wd=await Withdrawal.create({amount,bank_code:bankCode,account_number:accountNumber,account_name:verifiedName});
+ try{const r=await paystack('/transferrecipient',{method:'POST',body:JSON.stringify({type:'nuban',name:verifiedName,account_number:accountNumber,bank_code:bankCode,currency:'NGN'})});
   const t=r.status&&await paystack('/transfer',{method:'POST',body:JSON.stringify({source:'balance',amount:amount*100,recipient:r.data.recipient_code,reason:'Pleasant 360 revenue withdrawal'})});
   wd.status=t&&t.status?'Sent':'Failed'}catch{wd.status='Failed'}
  await wd.save();wd.status==='Failed'?s.status(400).json({error:'Transfer failed'}):s.json(wd)}));
