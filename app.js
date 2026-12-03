@@ -3,7 +3,8 @@ const $=s=>document.querySelector(s);
 const L=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const naira=n=>'₦'+Number(n).toLocaleString();
-const api=(p,o={})=>fetch('/api'+p,{...o,headers:{'Content-Type':'application/json',...(sessionStorage.t?{Authorization:'Bearer '+sessionStorage.t}:{})},body:o.body&&JSON.stringify(o.body)}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed');return d});
+const API_BASE=location.origin+'/api';
+const api=(p,o={})=>fetch(API_BASE+p,{...o,headers:{'Content-Type':'application/json',...(sessionStorage.t?{Authorization:'Bearer '+sessionStorage.t}:{})},body:o.body&&JSON.stringify(o.body)}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed');return d});
 const pic=p=>(p.image?`<img src="${p.image}" alt="${p.name}" loading=lazy>`:'')+(p.image?'':(p.emoji||'🍽️'));
 const cartN=()=>Object.values(L('p360_cart',{})).reduce((a,b)=>a+b,0);
 function badge(){const e=$('#cn');if(e)e.textContent=cartN()}
