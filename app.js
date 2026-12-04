@@ -22,6 +22,8 @@ document.body.insertAdjacentHTML('beforeend',`<footer><div class=fg><div><a clas
 else document.body.insertAdjacentHTML('afterbegin',`<header><a class=logo href=index.html>Pleasant<span>360</span> Admin</a><nav><a href=index.html>View website</a></nav></header>`);
 badge();
 function toggleNav(button){const header=button.closest('header'),expanded=button.getAttribute('aria-expanded')==='true';button.setAttribute('aria-expanded',String(!expanded));button.setAttribute('aria-label',expanded?'Open navigation menu':'Close navigation menu');header.classList.toggle('nav-open',!expanded)}
+function initScrollReveal(){if(!('IntersectionObserver'in window)||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;const targets=document.querySelectorAll('body > section, body > .phead');if(!targets.length)return;const observer=new IntersectionObserver((entries,observer)=>{entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('is-visible');observer.unobserve(entry.target)}})},{threshold:.12,rootMargin:'0px 0px -24px'});targets.forEach((target,index)=>{target.classList.add('scroll-reveal');target.style.setProperty('--reveal-delay',`${(index%3)*80}ms`);observer.observe(target)})}
+initScrollReveal();
 
 
 // pk_live_9b8113a7d54efae144b00f773bb8ed131d976ecd
