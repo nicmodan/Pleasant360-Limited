@@ -1,4 +1,4 @@
-const CFG={paystackKey:'pk_test_03c277c8eae6a4b35649aef3d055ddcde9ba7a8d',phone:'+234 812 025 4775',whatsapp:'https://wa.me/2348120254775',email:'lauobeh@gmail.com',location:'Suite D, Agbara Estate Shopping Mall, Agbara, Ogun State',expansion:'Expanding soon to Alakija, Lagos',hours:'Monday–Saturday · 8:30 AM–8:00 PM'};
+const CFG={phone:'+234 812 025 4775',whatsapp:'https://wa.me/2348120254775',transferAccount:{bank:'Moniepoint',name:'Pleasant 360 Limited',number:'5850289770'},email:'lauobeh@gmail.com',location:'Suite D, Agbara Estate Shopping Mall, Agbara, Ogun State',expansion:'Expanding soon to Alakija, Lagos',hours:'Monday–Saturday · 8:30 AM–8:00 PM'};
 const $=s=>document.querySelector(s);
 const L=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));

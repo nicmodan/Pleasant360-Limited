@@ -6,7 +6,7 @@ const E=process.env,app=express();app.use(cors());app.use(express.json({limit:'8
 cloudinary.config({cloud_name:E.CLOUDINARY_CLOUD_NAME,api_key:E.CLOUDINARY_API_KEY,api_secret:E.CLOUDINARY_API_SECRET});
 const{Schema}=mongoose,T={timestamps:true};
 const Product=mongoose.model('Product',new Schema({name:String,cat:{type:String,enum:['bakery','african','eatery']},price:Number,emoji:String,image:String,desc:String,status:{type:String,enum:['ready','instock','out'],default:'instock'}},T));
-const Order=mongoose.model('Order',new Schema({ref:{type:String,unique:true},name:String,email:String,phone:String,fulfillment:{type:String,enum:['delivery','pickup'],default:'delivery'},address:String,items:[{name:String,qty:Number,price:Number}],total:Number,status:{type:String,default:'New'},paid:{type:Boolean,default:true}},T));
+const Order=mongoose.model('Order',new Schema({ref:{type:String,unique:true},name:String,email:String,phone:String,fulfillment:{type:String,enum:['delivery','pickup'],default:'delivery'},address:String,items:[{name:String,qty:Number,price:Number}],total:Number,status:{type:String,default:'Pending Payment'},paid:{type:Boolean,default:false}},T));
 const Appointment=mongoose.model('Appointment',new Schema({name:{type:String,required:true},email:{type:String,required:true},phone:{type:String,required:true},purpose:{type:String,required:true,enum:['Catering consultation','Corporate catering','Event catering','Other']},appointmentAt:{type:Date,required:true},timeZone:{type:String,required:true},message:{type:String,default:''},status:{type:String,enum:['New','Confirmed','Completed','Cancelled'],default:'New'}},T));
 const Withdrawal=mongoose.model('Withdrawal',new Schema({amount:Number,bank_code:String,account_number:String,account_name:String,status:{type:String,default:'Pending'}},T));
 const Subscriber=mongoose.model('Subscriber',new Schema({email:{type:String,unique:true,lowercase:true,trim:true}},T));
@@ -21,20 +21,25 @@ const balance=async()=>(await sum(Order,{paid:true}))-(await sum(Withdrawal,{sta
 
 // ---- public
 app.get('/api/products',w(async(q,s)=>s.json(await Product.find({status:{$ne:'out'}}).sort('cat name'))));
-app.post('/api/orders',w(async(q,s)=>{const{reference,customer:c,items=[]}=q.body;
+app.post('/api/orders',w(async(q,s)=>{const reference=String(q.body.reference||'').trim(),c=q.body.customer,items=q.body.items;
+ if(!/^P360-[a-zA-Z0-9-]{1,50}$/.test(reference))return s.status(400).json({error:'Invalid order reference'});
  if(await Order.exists({ref:reference}))return s.status(409).json({error:'Order already recorded'});
  if(!c||!['delivery','pickup'].includes(c.fulfillment))return s.status(400).json({error:'Choose delivery or pickup'});
- if(c.fulfillment==='delivery'&&!String(c.address||'').trim())return s.status(400).json({error:'Delivery address is required'});
+ const name=String(c.name||'').trim(),email=String(c.email||'').trim().toLowerCase(),phone=String(c.phone||'').trim(),address=String(c.address||'').trim();
+ if(!name||name.length>120||! /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||!phone||phone.length>40)return s.status(400).json({error:'Enter a valid name, email address, and phone number'});
+ if(c.fulfillment==='delivery'&&!address)return s.status(400).json({error:'Delivery address is required'});
+ if(!Array.isArray(items)||!items.length||items.some(i=>!i||!mongoose.isValidObjectId(i.id)||!Number.isSafeInteger(Number(i.qty))||Number(i.qty)<1))return s.status(400).json({error:'Choose valid items and quantities'});
  const ps=await Product.find({_id:{$in:items.map(i=>i.id)},status:{$ne:'out'}});
- const lines=items.map(i=>{const p=ps.find(x=>x.id==i.id);return p&&{name:p.name,price:p.price,qty:Math.max(1,Math.floor(+i.qty||1))}}).filter(Boolean);
- if(!lines.length)return s.status(400).json({error:'No available items'});
- const total=lines.reduce((a,l)=>a+l.price*l.qty,0),v=await paystack('/transaction/verify/'+encodeURIComponent(reference));
- if(!v.data||v.data.status!=='success'||v.data.amount!==total*100)return s.status(400).json({error:'Payment not verified'});
- const o=await Order.create({ref:reference,name:c.name,email:c.email,phone:c.phone,fulfillment:c.fulfillment,address:c.fulfillment==='delivery'?String(c.address).trim():undefined,items:lines,total});
- const rows=lines.map(i=>`<li>${i.qty} x ${i.name}</li>`).join('');
- const fulfillment=c.fulfillment==='pickup'?'<p><b>Pickup order:</b> Please collect from Pleasant 360 when we confirm that it is ready.</p>':`<p><b>Delivery to:</b> ${c.address}</p>`;
- const notifications=await Promise.all([mail(c.email,'Your Pleasant 360 order '+reference,`<h2>Thank you, ${c.name}!</h2><p>We received ₦${total.toLocaleString()}.</p><ul>${rows}</ul>${fulfillment}`),mail(E.ADMIN_EMAIL,'New paid order '+reference,`<p>${c.name} · ${c.phone}</p><p>${c.fulfillment==='pickup'?'Pickup':'Delivery'}</p><ul>${rows}</ul><p>Total ₦${total.toLocaleString()}</p>${c.fulfillment==='delivery'?`<p>Address: ${c.address}</p>`:''}`)]);
- s.json({ok:true,ref:o.ref,notificationsSent:notifications.every(Boolean)})}));
+ if(ps.length!==new Set(items.map(i=>String(i.id))).size)return s.status(400).json({error:'One or more items are no longer available'});
+ const lines=items.map(i=>{const p=ps.find(x=>x.id==i.id);return{name:p.name,price:p.price,qty:Number(i.qty)}});
+ const total=lines.reduce((a,l)=>a+l.price*l.qty,0);
+ const o=await Order.create({ref:reference,name,email,phone,fulfillment:c.fulfillment,address:c.fulfillment==='delivery'?address:undefined,items:lines,total,status:'Pending Payment',paid:false});
+ const rows=lines.map(i=>`<li>${i.qty} x ${escapeHtml(i.name)}</li>`).join('');
+ const safeName=escapeHtml(name),safePhone=escapeHtml(phone),safeAddress=escapeHtml(address);
+ const fulfillment=c.fulfillment==='pickup'?'<p><b>Pickup order:</b> We will confirm when it is ready for collection.</p>':`<p><b>Delivery to:</b> ${safeAddress}</p>`;
+ const transfer='<p><b>Transfer to:</b> Moniepoint · Pleasant 360 Limited · 5850289770</p>';
+ const notifications=await Promise.all([mail(email,'Your Pleasant 360 order '+reference,`<h2>Thank you, ${safeName}!</h2><p>We received your order for ₦${total.toLocaleString()}. Payment is pending until your transfer is confirmed.</p>${transfer}<ul>${rows}</ul>${fulfillment}`),mail(E.ADMIN_EMAIL,'New order awaiting transfer '+reference,`<p>${safeName} · ${safePhone}</p><p>${c.fulfillment==='pickup'?'Pickup':'Delivery'}</p><ul>${rows}</ul><p>Total ₦${total.toLocaleString()} · Payment pending</p>${transfer}${c.fulfillment==='delivery'?`<p>Address: ${safeAddress}</p>`:''}`)]);
+ s.status(201).json({ok:true,ref:o.ref,total:o.total,items:o.items,notificationsSent:notifications.every(Boolean)})}));
 
 app.post('/api/subscribe',w(async(q,s)=>{const email=String(q.body.email||'').trim().toLowerCase();
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return s.status(400).json({error:'Enter a valid email address'});
@@ -70,7 +75,7 @@ app.post('/api/admin/products',w(async(q,s)=>s.json(await Product.create(q.body)
 app.patch('/api/admin/products/:id',w(async(q,s)=>s.json(await Product.findByIdAndUpdate(q.params.id,q.body,{new:true,runValidators:true}))));
 app.delete('/api/admin/products/:id',w(async(q,s)=>{await Product.findByIdAndDelete(q.params.id);s.json({ok:true})}));
 app.get('/api/admin/orders',w(async(q,s)=>s.json(await Order.find().sort('-createdAt'))));
-app.patch('/api/admin/orders/:id',w(async(q,s)=>s.json(await Order.findByIdAndUpdate(q.params.id,{status:q.body.status},{new:true}))));
+app.patch('/api/admin/orders/:id',w(async(q,s)=>{const update={};if(q.body.status!==undefined){if(!['Pending Payment','New','Preparing','Ready for pickup','Collected','Out for delivery','Delivered'].includes(q.body.status))return s.status(400).json({error:'Choose a valid order status'});update.status=q.body.status}if(q.body.paid!==undefined){if(typeof q.body.paid!=='boolean')return s.status(400).json({error:'Payment confirmation must be true or false'});update.paid=q.body.paid}if(!Object.keys(update).length)return s.status(400).json({error:'No order updates provided'});const order=await Order.findByIdAndUpdate(q.params.id,update,{new:true,runValidators:true});if(!order)return s.status(404).json({error:'Order not found'});s.json(order)}));
 app.get('/api/admin/appointments',w(async(q,s)=>s.json(await Appointment.find().sort('-appointmentAt'))));
 app.patch('/api/admin/appointments/:id',w(async(q,s)=>s.json(await Appointment.findByIdAndUpdate(q.params.id,{status:q.body.status},{new:true,runValidators:true}))));
 app.get('/api/admin/wallet',w(async(q,s)=>s.json({balance:await balance(),withdrawals:await Withdrawal.find().sort('-createdAt')})));
