@@ -1,12 +1,17 @@
 const CFG={phone:'+234 812 025 4775',whatsapp:'https://wa.me/2348120254775',transferAccount:{bank:'Moniepoint',name:'Pleasant 360 Limited',number:'5850289770'},email:'lauobeh@gmail.com',location:'Suite D, Agbara Estate Shopping Mall, Agbara, Ogun State',expansion:'Expanding soon to Alakija, Lagos',hours:'Monday–Saturday · 8:30 AM–8:00 PM'};
 const $=s=>document.querySelector(s);
-const L=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-const S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const memoryStorage={};
+const storageGet=(type,key)=>{try{return window[type+'Storage'].getItem(key)}catch{return memoryStorage[type+':'+key]??null}};
+const storageSet=(type,key,value)=>{try{window[type+'Storage'].setItem(key,value)}catch{memoryStorage[type+':'+key]=String(value)}};
+const storageRemove=(type,key)=>{try{window[type+'Storage'].removeItem(key)}catch{delete memoryStorage[type+':'+key]}};
+const L=(k,d)=>{try{return JSON.parse(storageGet('local',k))??d}catch{return d}};
+const S=(k,v)=>storageSet('local',k,JSON.stringify(v));
 const naira=n=>'₦'+Number(n).toLocaleString();
 const localHosts=['localhost','127.0.0.1','[::1]'];
-const API_ORIGIN=localHosts.includes(location.hostname)?location.origin:'https://pleasant360limited.onrender.com';
-const API_BASE=API_ORIGIN+'/api';
-const api=(p,o={})=>fetch(API_BASE+p,{...o,headers:{'Content-Type':'application/json',...(sessionStorage.t?{Authorization:'Bearer '+sessionStorage.t}:{})},body:o.body&&JSON.stringify(o.body)}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed');return d});
+const REMOTE_API_ORIGIN='https://pleasant360limited-yehn.onrender.com';
+let localApiOrigin;
+const apiOrigin=()=>{if(!localHosts.includes(location.hostname))return Promise.resolve(REMOTE_API_ORIGIN);if(!localApiOrigin)localApiOrigin=fetch(location.origin+'/api/health').then(async r=>r.ok&&(await r.json()).ok?location.origin:REMOTE_API_ORIGIN).catch(()=>REMOTE_API_ORIGIN);return localApiOrigin};
+const api=async(p,o={})=>{const origin=await apiOrigin(),token=storageGet('session','t'),r=await fetch(origin+'/api'+p,{...o,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:o.body&&JSON.stringify(o.body)}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed');return d};
 const pic=p=>(p.image?`<img src="${p.image}" alt="${p.name}" loading=lazy>`:'')+(p.image?'':(p.emoji||'🍽️'));
 const cartN=()=>Object.values(L('p360_cart',{})).reduce((a,b)=>a+b,0);
 function badge(){const e=$('#cn');if(e)e.textContent=cartN()}

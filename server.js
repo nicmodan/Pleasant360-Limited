@@ -18,6 +18,7 @@ const sum=async(M,m)=>((await M.aggregate([{$match:m},{$group:{_id:0,t:{$sum:m.p
 const balance=async()=>(await sum(Order,{paid:true}))-(await sum(Withdrawal,{status:{$ne:'Failed'}}));
 
 // ---- public
+app.get('/api/health',(q,s)=>s.json({ok:true}));
 app.get('/api/products',w(async(q,s)=>s.json(await Product.find({status:{$ne:'out'}}).sort('cat name'))));
 app.post('/api/orders',w(async(q,s)=>{const reference=String(q.body.reference||'').trim(),c=q.body.customer,items=q.body.items;
  if(!/^P360-[a-zA-Z0-9-]{1,50}$/.test(reference))return s.status(400).json({error:'Invalid order reference'});

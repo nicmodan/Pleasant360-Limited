@@ -4,8 +4,8 @@
 <div id=ov class=tp></div><div id=od class=tp hidden></div><div id=ap class=tp hidden></div><div id=pr class=tp hidden></div><div id=wl class=tp hidden></div><div id=sb class=tp hidden></div></div>
 <script src=app.js></script><script>
 let D={},cur='ov';
-const logout=()=>{sessionStorage.removeItem('t');location.reload()};
-function login(){api('/admin/login',{method:'POST',body:{password:$('#pw').value}}).then(d=>{sessionStorage.t=d.token;boot()}).catch(e=>toast(e.message))}
+const logout=()=>{storageRemove('session','t');location.reload()};
+function login(){api('/admin/login',{method:'POST',body:{password:$('#pw').value}}).then(d=>{storageSet('session','t',d.token);boot()}).catch(e=>toast(e.message))}
 function boot(){$('#lock').hidden=true;$('#app').hidden=false;draw()}
 function tab(t){cur=t;document.querySelectorAll('.tp').forEach(x=>x.hidden=x.id!=t)}
 async function draw(){try{const[o,p,wl,sb,ap]=await Promise.all([api('/admin/orders'),api('/admin/products'),api('/admin/wallet'),api('/admin/subscribers'),api('/admin/appointments')]);D={o,p,wl,sb,ap};render();tab(cur)}catch(e){e.message=='Unauthorized'?logout():toast(e.message)}}
@@ -30,4 +30,4 @@ const shrink=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{con
 const up=async f=>(await api('/admin/upload',{method:'POST',body:{image:await shrink(f)}})).url;
 function addp(e){e.preventDefault();const f=e.target,file=f.img.files[0];act(async()=>{const image=file?await up(file):'';return api('/admin/products',{method:'POST',body:{name:f.n.value,price:+f.pr.value,emoji:f.e.value,desc:f.d.value,cat:f.c.value,image,status:'instock'}})},'Product added')}
 function photo(id,inp){const file=inp.files[0];if(file){toast('Uploading photo...');act(async()=>api('/admin/products/'+id,{method:'PATCH',body:{image:await up(file)}}),'Photo saved')}}
-if(sessionStorage.t)boot()</script></body></html>
+if(storageGet('session','t'))boot()</script></body></html>
